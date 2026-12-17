@@ -115,33 +115,23 @@ pnpm dev
 
 Staging DB host is typically `db-….agentblit.com`; prod may use the in-cluster hostname.
 
-## Build and push
-
-```bash
-docker build --platform linux/amd64 -t registry.agentblit.com/form-filling-connector:latest .
-docker push registry.agentblit.com/form-filling-connector:latest
-```
-
 ## Production deploy
 
-Manifests live in `infra/prod/internal/tools/`.
+Runs in every region (India, US, Singapore) at `https://form-filling-connector.<region>.agentblit.com`
+(app + Postgres), from `infra/regions/base/connectors/form-filling-connector.yaml`. Secrets go in
+`infra/regions/<region>/connectors/form-filling-connector-secret.yaml` (copy
+`infra/regions/base/connectors/form-filling-connector-secret.example.yaml`); "Login with Agentblit" uses
+that region's console, which has its own OAuth client for `form-filling-connector`.
+
+The image is pinned to a git commit tag:
 
 ```bash
-# 1. Secrets (once)
-cp infra/prod/internal/tools/form-filling-connector-secret.example.yaml \
-   infra/prod/internal/tools/form-filling-connector-secret.yaml
-# fill BETTER_AUTH_SECRET, POSTGRES_PASSWORD, DATABASE_URL
-
-kubectl apply -f infra/prod/internal/tools/form-filling-connector-secret.yaml
-kubectl apply -f infra/prod/internal/tools/form-filling-connector.yaml
-
-# 2. Image
 cd form-filling-connector
-docker build --platform linux/amd64 -t registry.agentblit.com/form-filling-connector:latest .
-docker push registry.agentblit.com/form-filling-connector:latest
-kubectl rollout restart deployment/form-filling-connector -n internal
-kubectl rollout status deployment/form-filling-connector -n internal
+tag=$(git rev-parse --short HEAD)
+docker build --platform linux/amd64 -t registry.agentblit.com/form-filling-connector:$tag .
+docker push registry.agentblit.com/form-filling-connector:$tag
+# set the tag in infra/regions/base/connectors/form-filling-connector.yaml, then from infra/:
+for r in in us sg; do ./regions/apply.sh $r; done
 ```
 
-Public URL: `https://form-filling-connector.agentblit.com`  
-Health: `https://form-filling-connector.agentblit.com/api/health`
+Health: `https://form-filling-connector.in.agentblit.com/api/health` (likewise `.us.` and `.sg.`).
